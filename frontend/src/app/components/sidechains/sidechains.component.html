@@ -26,6 +26,7 @@
               <ng-container [ngSwitch]="sc.sync">
                 <div *ngSwitchCase="'unreachable'" class="status text-danger" i18n="sidechains.unreachable">Node unreachable</div>
                 <div *ngSwitchCase="'no-blocks'" class="status text-muted" i18n="sidechains.no-blocks">No blocks yet</div>
+                <div *ngSwitchCase="'not-monitored'" class="status text-muted" i18n="sidechains.not-monitored">No node runs here</div>
                 <div *ngSwitchCase="'unknown'" class="status text-muted">
                   <ng-container *ngIf="sc.community; else noTip" i18n="sidechains.community">Not operated by LayerTwo Labs</ng-container>
                   <ng-template #noTip><ng-container i18n="sidechains.no-tip">No tip reported</ng-container></ng-template>
