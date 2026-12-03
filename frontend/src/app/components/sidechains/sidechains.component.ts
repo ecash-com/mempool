@@ -15,7 +15,8 @@ type ChainTipStatus =
   | 'CHAIN_TIP_STATUS_ACTIVE'
   | 'CHAIN_TIP_STATUS_NOT_ACTIVATED'
   | 'CHAIN_TIP_STATUS_UNREACHABLE'
-  | 'CHAIN_TIP_STATUS_PROPOSED';
+  | 'CHAIN_TIP_STATUS_PROPOSED'
+  | 'CHAIN_TIP_STATUS_NOT_MONITORED';
 
 interface ChainTip {
   hash?: string;
@@ -64,7 +65,7 @@ interface ListSidechainsResponse {
   active?: ActiveSidechain[];
 }
 
-type SyncState = 'synced' | 'behind' | 'no-blocks' | 'unreachable' | 'unknown';
+type SyncState = 'synced' | 'behind' | 'no-blocks' | 'unreachable' | 'not-monitored' | 'unknown';
 
 interface SidechainCard {
   slot: number;
@@ -172,6 +173,10 @@ export class SidechainsComponent implements OnInit {
         }
         if (tip.status === 'CHAIN_TIP_STATUS_UNREACHABLE') {
           card.sync = 'unreachable';
+          return card;
+        }
+        if (tip.status === 'CHAIN_TIP_STATUS_NOT_MONITORED') {
+          card.sync = 'not-monitored';
           return card;
         }
         card.height = tip.height !== undefined ? Number(tip.height) : 0;
