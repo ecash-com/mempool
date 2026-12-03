@@ -1,0 +1,93 @@
+.spinner-border {
+  height: 25px;
+  width: 25px;
+  margin-top: 13px;
+}
+
+.stale {
+  margin-top: 18px;
+}
+
+.card {
+  background-color: var(--box-bg);
+  height: 100%;
+
+  &.community {
+    border: 1px dashed var(--secondary);
+    background-color: transparent;
+  }
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 1.1rem;
+  margin-bottom: 0.25rem;
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .repo {
+    margin-left: auto;
+    color: var(--transparent-fg);
+  }
+}
+
+.slot {
+  font-size: 0.8rem;
+  color: var(--transparent-fg);
+  margin-bottom: 0.75rem;
+}
+
+.hash {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  min-width: 0;
+
+  .hash-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+
+.status {
+  font-size: 0.9rem;
+  margin-top: 0.25rem;
+}
+
+.dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--secondary);
+
+  &.synced { background-color: var(--success); }
+  &.behind { background-color: var(--yellow); }
+  &.unreachable { background-color: var(--red); }
+}
+
+h2 {
+  font-size: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.title {
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  margin: 1em;
+  text-align: center;
+}
