@@ -1,0 +1,91 @@
+<div class="container-xl" style="min-height: 335px">
+  <h1 class="float-left" i18n="sidechains.title">Sidechains</h1>
+  <ng-container *ngIf="view$ | async as view; else loading">
+    <span *ngIf="view.error && view.loaded" class="badge badge-warning stale ml-3" i18n="sidechains.stale">Could not refresh, showing the last answer</span>
+  </ng-container>
+  <div class="clearfix"></div>
+
+  <ng-container *ngIf="view$ | async as view">
+    <ng-container *ngIf="view.loaded; else unavailable">
+      <div class="row">
+        <div class="col-md-6 col-lg-4 col-xl-3 mb-3" *ngFor="let sc of view.cards">
+          <div class="card" [class.community]="sc.community">
+            <div class="card-body">
+              <h5 class="card-title">
+                <span class="dot" [ngClass]="sc.sync"></span>
+                <span class="name" [title]="sc.name">{{ sc.name }}</span>
+                <a *ngIf="sc.repo" [href]="sc.repo" target="_blank" rel="noopener" class="repo" title="Source">
+                  <fa-icon [icon]="['fas', 'code']" [fixedWidth]="true"></fa-icon>
+                </a>
+              </h5>
+              <div class="slot">
+                L2-S{{ sc.slot }}
+                <span *ngIf="sc.activationHeight">· <span i18n="sidechains.activated-at">activated at</span>&nbsp;<a [routerLink]="['/block/' | relativeUrl, sc.activationHeight]">{{ sc.activationHeight }}</a></span>
+              </div>
+
+              <ng-container [ngSwitch]="sc.sync">
+                <div *ngSwitchCase="'unreachable'" class="status text-danger" i18n="sidechains.unreachable">Node unreachable</div>
+                <div *ngSwitchCase="'no-blocks'" class="status text-muted" i18n="sidechains.no-blocks">No blocks yet</div>
+                <div *ngSwitchCase="'unknown'" class="status text-muted">
+                  <ng-container *ngIf="sc.community; else noTip" i18n="sidechains.community">Not operated by LayerTwo Labs</ng-container>
+                  <ng-template #noTip><ng-container i18n="sidechains.no-tip">No tip reported</ng-container></ng-template>
+                </div>
+                <ng-container *ngSwitchDefault>
+                  <div><ng-container i18n="sidechains.height">Height</ng-container>: {{ sc.height }}</div>
+                  <div class="hash">
+                    <ng-container i18n="sidechains.hash">Hash</ng-container>:
+                    <span class="hash-value"><app-truncate [text]="sc.hash" [lastChars]="8"></app-truncate></span>
+                    <app-clipboard [text]="sc.hash"></app-clipboard>
+                  </div>
+                  <div class="status" [class.text-warning]="sc.sync === 'behind'">
+                    <ng-container *ngIf="sc.sync === 'synced'" i18n="sidechains.synced">In sync with the mainchain</ng-container>
+                    <ng-container *ngIf="sc.sync !== 'synced'">
+                      <ng-container i18n="sidechains.mainchain-seen">Last mainchain block seen</ng-container>&nbsp;<a *ngIf="sc.mainchainHeight" [routerLink]="['/block/' | relativeUrl, sc.mainchainHeight]">{{ sc.mainchainHeight }}</a>
+                      <span *ngIf="sc.mainchainTime">&nbsp;(<app-time kind="since" [time]="sc.mainchainTime" [showTooltip]="true"></app-time>)</span>
+                    </ng-container>
+                  </div>
+                </ng-container>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p *ngIf="!view.cards.length" class="empty" i18n="sidechains.none-active">No sidechains are active yet.</p>
+
+      <ng-container *ngIf="view.proposals.length">
+        <h2 i18n="sidechains.proposals">Proposals</h2>
+        <p class="text-muted" i18n="sidechains.proposals-explainer">Sidechain slots still collecting miner ACKs. A proposal activates once it reaches the threshold.</p>
+        <div class="table-responsive">
+          <table class="table table-borderless table-striped">
+            <thead>
+              <tr>
+                <th i18n="sidechains.slot">Slot</th>
+                <th i18n="sidechains.proposal-title">Title</th>
+                <th class="text-right" i18n="sidechains.acks">ACKs</th>
+                <th class="text-right" i18n="sidechains.proposed-at">Proposed at</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let p of view.proposals">
+                <td>L2-S{{ p.slot }}</td>
+                <td class="title">{{ p.title }}</td>
+                <td class="text-right">{{ p.votes }}<span *ngIf="p.threshold"> / {{ p.threshold }}</span></td>
+                <td class="text-right">
+                  <a *ngIf="p.proposalHeight" [routerLink]="['/block/' | relativeUrl, p.proposalHeight]">{{ p.proposalHeight }}</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+    </ng-container>
+  </ng-container>
+
+  <ng-template #unavailable>
+    <p class="empty text-muted" i18n="sidechains.unavailable">Sidechain data is unavailable right now.</p>
+  </ng-template>
+  <ng-template #loading>
+    <div class="spinner-border ml-3" role="status"></div>
+  </ng-template>
+</div>

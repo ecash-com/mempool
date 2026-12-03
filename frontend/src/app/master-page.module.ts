@@ -69,6 +69,10 @@ const routes: Routes = [
           }
         ]
       }] : []),
+      ...(browserWindowEnv.SIDECHAINS_ENABLED ? [{
+        path: 'sidechains',
+        loadComponent: () => import('@components/sidechains/sidechains.component').then(m => m.SidechainsComponent),
+      }] : []),
       {
         path: 'tx',
         component: StartComponent,
