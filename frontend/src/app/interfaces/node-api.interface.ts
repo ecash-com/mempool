@@ -60,6 +60,20 @@ export interface DifficultyAdjustment {
   adjustedTimeAvg: number;
   timeOffset: number;
   expectedBlocks: number;
+  asert?: AsertState;
+}
+
+// eCash per-block ASERT retargeting, as the backend's AsertState.
+export interface AsertState {
+  activationHeight: number;
+  anchorHeight: number;
+  scheduleOffset: number;  // seconds ahead (+) of or behind (-) 10-minute spacing
+  blocksAhead: number;
+  nextBits: number;
+  nextDifficulty: number;
+  nextChange: number;      // percent vs the tip
+  sinceActivation: number; // percent vs the anchor
+  timeAvg: number;         // ms
 }
 
 export interface AddressInformation {

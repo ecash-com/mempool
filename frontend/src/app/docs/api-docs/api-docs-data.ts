@@ -102,18 +102,29 @@ export const wsApiDocsData = [
     "minimumFee": 2
   },
   "da": {
-    "progressPercent": 32.49007936507937,
-    "difficultyChange": 0.7843046881601534,
-    "estimatedRetargetDate": 1735514828279,
-    "remainingBlocks": 1361,
-    "remainingTime": 811481279,
-    "previousRetarget": 4.429396745461176,
-    "previousTime": 1734312810,
-    "nextRetargetHeight": 876960,
-    "timeAvg": 596239,
-    "adjustedTimeAvg": 596239,
+    "progressPercent": 0,
+    "difficultyChange": -0.2775351226147138,
+    "estimatedRetargetDate": 1797880193250,
+    "remainingBlocks": 1,
+    "remainingTime": 489250,
+    "previousRetarget": -0.12772780839725995,
+    "previousTime": 1797879245,
+    "nextRetargetHeight": 987908,
+    "timeAvg": 489250,
+    "adjustedTimeAvg": 489250,
     "timeOffset": 0,
-    "expectedBlocks": 650.895
+    "expectedBlocks": 0,
+    "asert": {
+      "activationHeight": 987840,
+      "anchorHeight": 987839,
+      "scheduleOffset": 7508,
+      "blocksAhead": 12.513333333333334,
+      "nextBits": 404469891,
+      "nextDifficulty": 39663244830.50935,
+      "nextChange": -0.2775351226147138,
+      "sinceActivation": 3.050519428834697,
+      "timeAvg": 489250
+    }
   }
 }`
         },
@@ -2465,7 +2476,7 @@ export const restApiDocsData = [
     fragment: 'get-difficulty-adjustment',
     title: 'GET Difficulty Adjustment',
     description: {
-      default: 'Returns details about difficulty adjustment.'
+      default: '<p>Returns details about the next difficulty change.</p><p>From block 987840 eCash mainnet retargets every block by ASERT (aserti3-2d, 2-day half-life). <code>asert</code> then gives the next block\'s exact bits and difficulty and how far the chain runs ahead of (or behind) 10-minute spacing, and the epoch fields describe that one block. Without <code>asert</code>, they describe the next epoch retarget.</p>'
     },
     urlString: '/v1/difficulty-adjustment',
     showConditions: bitcoinNetworks,
@@ -2493,16 +2504,29 @@ export const restApiDocsData = [
           commonJS: [],
           curl: [],
           response: `{
-  progressPercent: 44.397234501112074,
-  difficultyChange: 98.45932018381687,
-  estimatedRetargetDate: 1627762478,
-  remainingBlocks: 1121,
-  remainingTime: 665977,
-  previousRetarget: -4.807005268478962,
-  nextRetargetHeight: 741888,
-  timeAvg: 302328,
-  adjustedTimeAvg: 302328,
-  timeOffset: 0
+  progressPercent: 0,
+  difficultyChange: -0.2775351226147138,
+  estimatedRetargetDate: 1797880193250,
+  remainingBlocks: 1,
+  remainingTime: 489250,
+  previousRetarget: -0.12772780839725995,
+  previousTime: 1797879245,
+  nextRetargetHeight: 987908,
+  timeAvg: 489250,
+  adjustedTimeAvg: 489250,
+  timeOffset: 0,
+  expectedBlocks: 0,
+  asert: {
+    activationHeight: 987840,
+    anchorHeight: 987839,
+    scheduleOffset: 7508,
+    blocksAhead: 12.513333333333334,
+    nextBits: 404469891,
+    nextDifficulty: 39663244830.50935,
+    nextChange: -0.2775351226147138,
+    sinceActivation: 3.050519428834697,
+    timeAvg: 489250
+  }
 }`
         },
         codeSampleTestnet: {

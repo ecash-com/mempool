@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, Input, OnInit } from '@angular/core
 import { combineLatest, Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { StateService } from '@app/services/state.service';
+import { AsertProgress, asertProgress } from '@app/components/difficulty/difficulty.component';
 
 interface EpochProgress {
   base: string;
@@ -17,6 +18,7 @@ interface EpochProgress {
   timeUntilHalving: number;
   timeAvg: number;
   adjustedTimeAvg: number;
+  asert: AsertProgress | null;
 }
 
 @Component({
@@ -29,6 +31,7 @@ interface EpochProgress {
 export class DifficultyMiningComponent implements OnInit {
   isLoadingWebSocket$: Observable<boolean>;
   difficultyEpoch$: Observable<EpochProgress>;
+  asertActive$: Observable<boolean>;
   blocksUntilHalving: number | null = null;
   timeUntilHalving = 0;
   now = new Date().getTime();
@@ -43,6 +46,7 @@ export class DifficultyMiningComponent implements OnInit {
 
   ngOnInit(): void {
     this.isLoadingWebSocket$ = this.stateService.isLoadingWebSocket$;
+    this.asertActive$ = this.stateService.difficultyAdjustment$.pipe(map((da) => !!da.asert));
     this.difficultyEpoch$ = combineLatest([
       this.stateService.blocks$,
       this.stateService.difficultyAdjustment$,
@@ -88,6 +92,7 @@ export class DifficultyMiningComponent implements OnInit {
           timeUntilHalving: this.timeUntilHalving,
           timeAvg: da.timeAvg,
           adjustedTimeAvg: da.adjustedTimeAvg,
+          asert: da.asert ? asertProgress(da.asert) : null,
         };
         return data;
       })

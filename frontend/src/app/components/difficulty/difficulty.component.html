@@ -1,4 +1,7 @@
-<div *ngIf="showTitle && mode === 'difficulty'" class="main-title" i18n="dashboard.difficulty-adjustment">Difficulty Adjustment</div>
+<ng-container *ngIf="showTitle && mode === 'difficulty'">
+  <div *ngIf="(asertActive$ | async) !== true; else asertTitle" class="main-title" i18n="dashboard.difficulty-adjustment">Difficulty Adjustment</div>
+  <ng-template #asertTitle><div class="main-title" i18n="dashboard.difficulty">Difficulty</div></ng-template>
+</ng-container>
 <div *ngIf="showTitle && mode === 'halving'" class="main-title" i18n="dashboard.halving-countdown">Halving Countdown</div>
 <div class="card-wrapper">
   <div class="card">
@@ -11,6 +14,50 @@
     </div>
     <div *ngIf="mode === 'difficulty'; else halving" class="card-body more-padding">
       <div class="difficulty-adjustment-container" *ngIf="(isLoadingWebSocket$ | async) === false && (difficultyEpoch$ | async) as epochData; else loadingDifficulty">
+        <ng-container *ngIf="epochData.asert as asert; else epochView">
+        <div class="drift-progress" [ngbTooltip]="driftTooltip" placement="bottom">
+          <div class="drift-bar">
+            <div class="drift-fill" [style.left]="asert.barLeft" [style.width]="asert.barWidth"></div>
+            <div class="drift-centre"></div>
+          </div>
+          <div class="drift-labels">
+            <span i18n="difficulty-box.behind">behind</span>
+            <span i18n="difficulty-box.on-schedule">on schedule</span>
+            <span i18n="difficulty-box.ahead">ahead</span>
+          </div>
+        </div>
+        <ng-template #driftTooltip>
+          <span i18n="difficulty-box.asert-average-block-time">Average block time since {{ asert.activationHeight }}</span>:
+          ~<app-time [time]="asert.timeAvg / 1000" [fractionDigits]="1"></app-time>
+        </ng-template>
+        <div class="difficulty-stats">
+          <div class="item">
+            <div class="card-text">
+              {{ asert.blocksAhead | absolute | number: '1.1-1' }} <span class="shared-block" i18n="shared.blocks-unit">blocks</span>
+            </div>
+            <div class="symbol" *ngIf="asert.blocksAhead >= 0; else behindSchedule" i18n="difficulty-box.ahead-of-schedule">Ahead of schedule</div>
+            <ng-template #behindSchedule><div class="symbol" i18n="difficulty-box.behind-schedule">Behind schedule</div></ng-template>
+          </div>
+          <div class="item">
+            <div class="card-text bigger" [ngStyle]="{'color': asert.colorNext}">
+              <fa-icon class="retarget-sign" [icon]="['fas', asert.nextChange >= 0 ? 'caret-up' : 'caret-down']" [fixedWidth]="true"></fa-icon>
+              {{ asert.nextChange | absolute | number: '1.2-2' }}
+              <span class="symbol">%</span>
+            </div>
+            <div class="symbol">
+              <span i18n="difficulty-box.since-height">Since {{ asert.activationHeight }}</span>:
+              <span [ngStyle]="{'color': asert.colorSince}">
+                <fa-icon class="previous-retarget-sign" [icon]="['fas', asert.sinceActivation >= 0 ? 'caret-up' : 'caret-down']" [fixedWidth]="true"></fa-icon>
+                {{ asert.sinceActivation | absolute | number: '1.2-2' }} </span> %
+            </div>
+          </div>
+          <div class="item">
+            <div class="card-text">{{ asert.nextDifficulty | amountShortener: 2 : '' }}</div>
+            <div class="symbol" i18n="difficulty-box.next-block-difficulty">Next block difficulty</div>
+          </div>
+        </div>
+        </ng-container>
+        <ng-template #epochView>
         <div class="epoch-progress">
           <svg #epochSvg class="epoch-blocks" height="22px" width="100%" [attr.viewBox]="'0 0 ' + epochLength / 9 + ' 9'" shape-rendering="crispEdges" preserveAspectRatio="none">
             <defs>
@@ -79,6 +126,7 @@
             </div>
           </div>
         </div>
+        </ng-template>
       </div>
     </div>
   </div>

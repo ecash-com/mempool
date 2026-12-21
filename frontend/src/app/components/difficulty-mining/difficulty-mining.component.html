@@ -1,8 +1,49 @@
-<div *ngIf="showTitle" class="main-title" i18n="dashboard.difficulty-adjustment">Difficulty Adjustment</div>
+<ng-container *ngIf="showTitle">
+  <div *ngIf="(asertActive$ | async) !== true; else asertTitle" class="main-title" i18n="dashboard.difficulty-adjustment">Difficulty Adjustment</div>
+  <ng-template #asertTitle><div class="main-title" i18n="dashboard.difficulty">Difficulty</div></ng-template>
+</ng-container>
 <div class="card-wrapper">
   <div class="card">
     <div class="card-body more-padding">
       <div class="difficulty-adjustment-container" *ngIf="(isLoadingWebSocket$ | async) === false && (difficultyEpoch$ | async) as epochData; else loadingDifficulty">
+        <ng-container *ngIf="epochData.asert as asert; else epochItems">
+        <div class="item">
+          <h5 class="card-title" i18n="difficulty-box.schedule">Schedule</h5>
+          <div class="card-text">
+            {{ asert.blocksAhead | absolute | number: '1.1-1' }}
+            <span class="shared-block" *ngIf="asert.blocksAhead >= 0; else blocksBehind" i18n="difficulty-box.blocks-ahead">blocks ahead</span>
+            <ng-template #blocksBehind><span class="shared-block" i18n="difficulty-box.blocks-behind">blocks behind</span></ng-template>
+          </div>
+          <div class="drift-bar" [ngbTooltip]="driftTooltip" placement="bottom">
+            <div class="drift-fill" [style.left]="asert.barLeft" [style.width]="asert.barWidth"></div>
+            <div class="drift-centre"></div>
+          </div>
+          <ng-template #driftTooltip>
+            <span i18n="difficulty-box.asert-average-block-time">Average block time since {{ asert.activationHeight }}</span>:
+            ~<app-time [time]="asert.timeAvg / 1000" [fractionDigits]="1"></app-time>
+          </ng-template>
+        </div>
+        <div class="item">
+          <h5 class="card-title" i18n="difficulty-box.next-block">Next block</h5>
+          <div class="card-text" [ngStyle]="{'color': asert.colorNext}">
+            <fa-icon class="retarget-sign" [icon]="['fas', asert.nextChange >= 0 ? 'caret-up' : 'caret-down']" [fixedWidth]="true"></fa-icon>
+            {{ asert.nextChange | absolute | number: '1.2-2' }}
+            <span class="symbol">%</span>
+          </div>
+          <div class="symbol">
+            <span i18n="difficulty-box.since-height">Since {{ asert.activationHeight }}</span>:
+            <span [ngStyle]="{'color': asert.colorSince}">
+              <fa-icon class="previous-retarget-sign" [icon]="['fas', asert.sinceActivation >= 0 ? 'caret-up' : 'caret-down']" [fixedWidth]="true"></fa-icon>
+              {{ asert.sinceActivation | absolute | number: '1.2-2' }} </span> %
+          </div>
+        </div>
+        <div class="item" *ngIf="showProgress">
+          <h5 class="card-title" i18n="difficulty-box.next-difficulty">Next difficulty</h5>
+          <div class="card-text">{{ asert.nextDifficulty | amountShortener: 2 : '' }}</div>
+          <div class="symbol" i18n="difficulty-box.asert-every-block">ASERT, every block</div>
+        </div>
+        </ng-container>
+        <ng-template #epochItems>
         <div class="item">
           <h5 class="card-title" i18n="difficulty-box.remaining">Remaining</h5>
           <div class="card-text">
@@ -43,6 +84,7 @@
             <div class="progress-bar" role="progressbar" style="width: 15%; background-color: var(--primary)" [ngStyle]="{'width': epochData.base}">&nbsp;</div>
           </div>
         </div>
+        </ng-template>
         <div class="item" *ngIf="showHalving">
           <h5 class="card-title" i18n="difficulty-box.next-halving">Next Halving</h5>
           <div class="card-text" i18n-ngbTooltip="mining.average-fee" [ngbTooltip]="halvingBlocksLeft" [tooltipContext]="{ epochData: epochData }" placement="bottom">
