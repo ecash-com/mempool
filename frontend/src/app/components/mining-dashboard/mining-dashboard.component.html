@@ -20,7 +20,8 @@
 
     <!-- difficulty adjustment -->
     <div class="col">
-      <div class="main-title" i18n="dashboard.difficulty-adjustment">Difficulty Adjustment</div>
+      <div *ngIf="(asertActive$ | async) !== true; else asertTitle" class="main-title" i18n="dashboard.difficulty-adjustment">Difficulty Adjustment</div>
+      <ng-template #asertTitle><div class="main-title" i18n="dashboard.difficulty">Difficulty</div></ng-template>
       <app-difficulty-mining [attr.data-cy]="'difficulty-adjustment'" [showTitle]="false" [showProgress]="false" [showHalving]="true"></app-difficulty-mining>
     </div>
 

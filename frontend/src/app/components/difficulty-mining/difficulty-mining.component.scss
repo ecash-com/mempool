@@ -159,3 +159,26 @@
   font-size: 13px;
   white-space: nowrap;
 }
+// Schedule drift, centred on "on schedule", sized like .small-bar.
+.drift-bar {
+  position: relative;
+  height: 8px;
+  max-width: 120px;
+  margin: 4px auto 0;
+  background: var(--secondary);
+  .drift-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(to right, var(--primary), var(--mainnet-alt));
+  }
+  .drift-centre {
+    position: absolute;
+    left: 50%;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--fg);
+  }
+}

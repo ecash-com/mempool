@@ -4,6 +4,8 @@ import { OpenGraphService } from '@app/services/opengraph.service';
 import { WebsocketService } from '@app/services/websocket.service';
 import { StateService } from '@app/services/state.service';
 import { EventType, NavigationStart, Router } from '@angular/router';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 
 @Component({
   selector: 'app-mining-dashboard',
@@ -15,6 +17,7 @@ import { EventType, NavigationStart, Router } from '@angular/router';
 export class MiningDashboardComponent implements OnInit, AfterViewInit {
   hashrateGraphHeight = 335;
   poolGraphHeight = 375;
+  asertActive$: Observable<boolean>;
 
   constructor(
     private seoService: SeoService,
@@ -26,6 +29,7 @@ export class MiningDashboardComponent implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     this.onResize();
+    this.asertActive$ = this.stateService.difficultyAdjustment$.pipe(map((da) => !!da.asert));
     this.websocketService.want(['blocks', 'mempool-blocks', 'stats']);
     this.seoService.setTitle($localize`:@@a681a4e2011bb28157689dbaa387de0dd0aa0c11:Mining Dashboard`);
     this.seoService.setDescription($localize`:@@meta.description.mining.dashboard:Get real-time Bitcoin mining stats like hashrate, difficulty adjustment, block rewards, pool dominance, and more.`);

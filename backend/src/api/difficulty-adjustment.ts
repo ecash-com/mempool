@@ -15,6 +15,26 @@ export interface DifficultyAdjustment {
   adjustedTimeAvg;               // Expected block interval with hashrate implied over last 504 blocks
   timeOffset: number;            // (Testnet) Time since last block (cap @ 20min) in ms
   expectedBlocks: number;         // Block count
+  asert?: AsertState;            // Set once the next block is retargeted by ASERT
+}
+
+export interface AsertState {
+  activationHeight: number;      // Block height of the first ASERT-retargeted block
+  anchorHeight: number;          // Block height whose bits every ASERT target derives from
+  scheduleOffset: number;        // Seconds the tip runs ahead (+) of or behind (-) 10-minute spacing since the anchor
+  blocksAhead: number;           // scheduleOffset in blocks
+  nextBits: number;              // Exact bits of the next block
+  nextDifficulty: number;
+  nextChange: number;            // Percent: next block's difficulty vs the tip's
+  sinceActivation: number;       // Percent: next block's difficulty vs the anchor's
+  timeAvg: number;               // Average block interval since the anchor in ms
+}
+
+export interface AsertAnchor {
+  activationHeight: number;
+  anchorBits: number;
+  anchorTime: number;            // Timestamp of the anchor block
+  anchorParentTime: number;      // Timestamp of the anchor's parent, the ASERT reference time
 }
 
 /**
@@ -87,6 +107,145 @@ const ECASH_HEIGHTS: Record<string, number> = { mainnet: 973728 };
 export function epochLength(height: number, network: string): number {
   const ecashHeight = ECASH_HEIGHTS[network];
   return ecashHeight !== undefined && height >= ecashHeight ? 288 : 2016;
+}
+
+// eCash aserti3-2d, ported bit for bit from ecash-com/bitcoin src/pow.cpp
+// CalculateASERTTarget. From the node's ecx_asert_height on, every block's
+// target is the anchor's (the block before activation) scaled by 2^(drift /
+// half-life), where drift is how far the chain runs behind 10-minute spacing
+// since the anchor's parent. BigInt division truncates toward zero and >>
+// floors, matching the C++ int64 arithmetic.
+const ASERT_HALF_LIFE = 2 * 24 * 60 * 60;
+const ASERT_RADIX = 1n << 16n;
+const TARGET_SPACING = 600;
+const POW_LIMITS: Record<string, bigint> = {
+  mainnet: (1n << 224n) - 1n,
+  testnet: (1n << 224n) - 1n,
+  testnet4: (1n << 224n) - 1n,
+  signet: 0x00000377ae000000000000000000000000000000000000000000000000000000n,
+  regtest: 0x7fffff0000000000000000000000000000000000000000000000000000000000n,
+};
+
+function powLimit(network: string): bigint {
+  return POW_LIMITS[network || 'mainnet'] ?? POW_LIMITS.mainnet;
+}
+
+function bitLength(n: bigint): number {
+  return n === 0n ? 0 : n.toString(2).length;
+}
+
+export function bitsToTarget(bits: number): bigint {
+  const size = bits >>> 24;
+  const word = BigInt(bits & 0x007fffff);
+  return size <= 3 ? word >> BigInt(8 * (3 - size)) : word << BigInt(8 * (size - 3));
+}
+
+export function targetToBits(target: bigint): number {
+  let size = Math.ceil(bitLength(target) / 8);
+  let compact = size <= 3 ? target << BigInt(8 * (3 - size)) : target >> BigInt(8 * (size - 3));
+  if (compact & 0x00800000n) {
+    compact >>= 8n;
+    size++;
+  }
+  return (size * 0x1000000) + Number(compact);
+}
+
+// As Core's GetDifficulty, so values match the node's RPCs to the last digit.
+export function bitsToDifficulty(bits: number): number {
+  let shift = (bits >>> 24) & 0xff;
+  let difficulty = 0x0000ffff / (bits & 0x00ffffff);
+  while (shift < 29) {
+    difficulty *= 256;
+    shift++;
+  }
+  while (shift > 29) {
+    difficulty /= 256;
+    shift--;
+  }
+  return difficulty;
+}
+
+export function calcAsertBits(anchorBits: number, timeDiff: number, heightDiff: number, network = 'mainnet'): number {
+  const limit = powLimit(network);
+  const anchor = bitsToTarget(anchorBits);
+  if (anchor <= 0n || anchor > limit || heightDiff < 0) {
+    return 0;
+  }
+  const expected = TARGET_SPACING * (heightDiff + 1);
+  if (timeDiff >= expected + 256 * ASERT_HALF_LIFE) {
+    return targetToBits(limit);
+  }
+  if (timeDiff <= expected - 256 * ASERT_HALF_LIFE) {
+    return targetToBits(1n);
+  }
+
+  const exponent = BigInt(timeDiff - expected) * ASERT_RADIX / BigInt(ASERT_HALF_LIFE);
+  const frac = BigInt.asUintN(16, exponent);
+  const factor = ASERT_RADIX + (BigInt.asUintN(64,
+    195766423245049n * frac + 971821376n * frac * frac + 5127n * frac * frac * frac + (1n << 47n)
+  ) >> 48n);
+
+  const anchorShift = Math.max(0, bitLength(anchor) - 23);
+  let target = (anchor >> BigInt(anchorShift)) * factor;
+  const shift = Number(exponent >> 16n) + anchorShift - 16;
+  if (shift < 0) {
+    target >>= BigInt(-shift);
+  } else {
+    if (shift >= 256 || target > (limit >> BigInt(shift))) {
+      return targetToBits(limit);
+    }
+    target <<= BigInt(shift);
+  }
+  return targetToBits(target < 1n ? 1n : target > limit ? limit : target);
+}
+
+export function calcAsertState(
+  anchor: AsertAnchor,
+  tip: { height: number, timestamp: number, bits: number },
+  network: string,
+): AsertState {
+  const anchorHeight = anchor.activationHeight - 1;
+  const heightDiff = tip.height - anchorHeight;
+  const timeDiff = tip.timestamp - anchor.anchorParentTime;
+  const scheduleOffset = TARGET_SPACING * (heightDiff + 1) - timeDiff;
+  const nextBits = calcAsertBits(anchor.anchorBits, timeDiff, heightDiff, network);
+  const nextDifficulty = bitsToDifficulty(nextBits);
+  return {
+    activationHeight: anchor.activationHeight,
+    anchorHeight,
+    scheduleOffset,
+    blocksAhead: scheduleOffset / TARGET_SPACING,
+    nextBits,
+    nextDifficulty,
+    nextChange: (nextDifficulty / bitsToDifficulty(tip.bits) - 1) * 100,
+    sinceActivation: (nextDifficulty / bitsToDifficulty(anchor.anchorBits) - 1) * 100,
+    timeAvg: heightDiff > 0 ? Math.floor((tip.timestamp - anchor.anchorTime) / heightDiff * 1000) : TARGET_SPACING * 1000,
+  };
+}
+
+// Under ASERT there is no epoch: the legacy fields describe the next block,
+// so API clients and the ETA code see one-block "retargets".
+export function asertDifficultyAdjustment(
+  asert: AsertState,
+  tip: { height: number, timestamp: number, bits: number },
+  parentBits: number | null,
+  nowSeconds: number,
+): DifficultyAdjustment {
+  return {
+    progressPercent: 0,
+    difficultyChange: asert.nextChange,
+    estimatedRetargetDate: nowSeconds * 1000 + asert.timeAvg,
+    remainingBlocks: 1,
+    remainingTime: asert.timeAvg,
+    previousRetarget: parentBits ? (bitsToDifficulty(tip.bits) / bitsToDifficulty(parentBits) - 1) * 100 : 0,
+    previousTime: tip.timestamp,
+    nextRetargetHeight: tip.height + 1,
+    timeAvg: asert.timeAvg,
+    adjustedTimeAvg: asert.timeAvg,
+    timeOffset: 0,
+    expectedBlocks: 0,
+    asert,
+  };
 }
 
 export function calcDifficultyAdjustment(
@@ -188,6 +347,15 @@ class DifficultyAdjustmentApi {
       return null;
     }
     const nowSeconds = Math.floor(new Date().getTime() / 1000);
+
+    const anchor = blocks.getAsertAnchor();
+    if (anchor && latestBlock.height + 1 >= anchor.activationHeight) {
+      const parent = blocksCache[blocksCache.length - 2];
+      const parentBits = parent?.height === latestBlock.height - 1 ? parent.bits : null;
+      const asert = calcAsertState(anchor, latestBlock, config.MEMPOOL.NETWORK);
+      return asertDifficultyAdjustment(asert, latestBlock, parentBits, nowSeconds);
+    }
+
     const quarterEpochBlockTime = blocks.getQuarterEpochBlockTime();
 
     return calcDifficultyAdjustment(

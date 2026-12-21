@@ -149,6 +149,7 @@ export namespace IBitcoinApi {
     softforks: SoftFork[];           // (array) status of softforks in progress
     bip9_softforks: { [name: string]: Bip9SoftForks[] } // (object) status of BIP9 softforks in progress
     warnings: string;                // (string) any network and blockchain warnings.
+    ecx_asert_height?: number;       // (numeric) eCash: first block retargeted by ASERT, if scheduled
   }
 
   interface SoftFork {

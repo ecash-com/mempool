@@ -28,7 +28,7 @@ import chainTips from './chain-tips';
 import websocketHandler from './websocket-handler';
 import redisCache from './redis-cache';
 import rbfCache from './rbf-cache';
-import { calcBitsDifference, epochLength } from './difficulty-adjustment';
+import { AsertAnchor, calcBitsDifference, epochLength } from './difficulty-adjustment';
 import AccelerationRepository from '../repositories/AccelerationRepository';
 import { calculateFastBlockCpfp, calculateGoodBlockCpfp } from './cpfp';
 import mempool from './mempool';
@@ -45,6 +45,8 @@ class Blocks {
   private lastDifficultyAdjustmentTime = 0;
   private previousDifficultyRetarget = 0;
   private quarterEpochBlockTime: number | null = null;
+  private asertAnchor: AsertAnchor | null = null;
+  private asertCheckedTip: number | null = null;
   private newBlockCallbacks: ((block: BlockExtended, txIds: string[], transactions: TransactionExtended[]) => void)[] = [];
   private newAsyncBlockCallbacks: ((block: BlockExtended, txIds: string[], transactions: MempoolTransactionExtended[]) => Promise<void>)[] = [];
   private classifyingBlocks: boolean = false;
@@ -1023,6 +1025,8 @@ class Blocks {
       }
     }
 
+    await this.$updateAsertAnchor(blockHeightTip);
+
     const heightChanged = lastBlockHeight !== this.currentBlockHeight;
     // make sure to update the quarter epoch block time now if we won't do it inside the loop
     if (this.currentBlockHeight >= blockHeightTip && (heightChanged || this.quarterEpochBlockTime == null)) {
@@ -1106,7 +1110,11 @@ class Blocks {
       this.updateTimerProgress(timer, `starting async callbacks for ${this.currentBlockHeight}`);
       const callbackPromises = this.newAsyncBlockCallbacks.map((cb) => cb(blockExtended, txIds, cpfpSummary.transactions));
 
-      if (block.height % epochLength(block.height, config.MEMPOOL.NETWORK) === 0) {
+      // Under ASERT every block retargets and the difficulty indexer records
+      // each change against its parent; an epoch boundary here would compare
+      // against the bits 288 blocks back, and its row would win the insert.
+      const asertRetargeted = this.asertAnchor !== null && block.height >= this.asertAnchor.activationHeight;
+      if (!asertRetargeted && block.height % epochLength(block.height, config.MEMPOOL.NETWORK) === 0) {
         if (Common.indexingEnabled()) {
           let adjustment;
           if (['liquid', 'liquidtestnet'].includes(config.MEMPOOL.NETWORK)) {
@@ -1624,6 +1632,42 @@ class Blocks {
 
   public getQuarterEpochBlockTime(): number | null {
     return this.quarterEpochBlockTime;
+  }
+
+  public getAsertAnchor(): AsertAnchor | null {
+    return this.asertAnchor;
+  }
+
+  /**
+   * Load the block ASERT anchors on once the node schedules it (ecx_asert_height
+   * in getblockchaininfo) and the anchor exists. Checked again on every new tip,
+   * so a node upgraded under a running backend is picked up. The anchor is far
+   * below any reorg, so it is loaded once.
+   * @asyncUnsafe
+   */
+  private async $updateAsertAnchor(tipHeight: number): Promise<void> {
+    if (this.asertAnchor || tipHeight === this.asertCheckedTip) {
+      return;
+    }
+    this.asertCheckedTip = tipHeight;
+    try {
+      const activation = (await bitcoinClient.getBlockchainInfo()).ecx_asert_height;
+      if (typeof activation !== 'number' || activation < 2 || tipHeight < activation - 1) {
+        return;
+      }
+      const anchor = await bitcoinApi.$getBlock(await bitcoinApi.$getBlockHash(activation - 1));
+      const parent = await bitcoinApi.$getBlock(await bitcoinApi.$getBlockHash(activation - 2));
+      this.asertAnchor = {
+        activationHeight: activation,
+        anchorBits: anchor.bits,
+        anchorTime: anchor.timestamp,
+        anchorParentTime: parent.timestamp,
+      };
+      logger.info(`ASERT retargets every block from ${activation}, anchored on block ${activation - 1}`);
+    } catch (e) {
+      this.asertCheckedTip = null;
+      logger.warn('Failed to load the ASERT anchor: ' + (e instanceof Error ? e.message : e));
+    }
   }
 
   public getCurrentBlockHeight(): number {

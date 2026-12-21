@@ -3,6 +3,7 @@ import { combineLatest, Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { StateService } from '@app/services/state.service';
 import { epochLength } from '@app/app.constants';
+import { AsertState } from '@app/interfaces/node-api.interface';
 
 interface EpochProgress {
   base: string;
@@ -21,7 +22,18 @@ interface EpochProgress {
   timeUntilHalving: number;
   timeAvg: number;
   adjustedTimeAvg: number;
+  asert: AsertProgress | null;
 }
+
+export interface AsertProgress extends AsertState {
+  barLeft: string;
+  barWidth: string;
+  colorNext: string;
+  colorSince: string;
+}
+
+// Drift past this many blocks either way (8 hours of blocks) fills the bar.
+const DRIFT_SCALE_BLOCKS = 48;
 
 type BlockStatus = 'mined' | 'behind' | 'ahead' | 'next' | 'remaining';
 
@@ -50,6 +62,7 @@ export class DifficultyComponent implements OnInit {
 
   isLoadingWebSocket$: Observable<boolean>;
   difficultyEpoch$: Observable<EpochProgress>;
+  asertActive$: Observable<boolean>;
 
   mode: 'difficulty' | 'halving' = 'difficulty';
   userSelectedMode: boolean = false;
@@ -76,6 +89,7 @@ export class DifficultyComponent implements OnInit {
 
   ngOnInit(): void {
     this.isLoadingWebSocket$ = this.stateService.isLoadingWebSocket$;
+    this.asertActive$ = this.stateService.difficultyAdjustment$.pipe(map((da) => !!da.asert));
     this.difficultyEpoch$ = combineLatest([
       this.stateService.blocks$,
       this.stateService.difficultyAdjustment$,
@@ -168,6 +182,7 @@ export class DifficultyComponent implements OnInit {
           timeUntilHalving,
           timeAvg: da.timeAvg,
           adjustedTimeAvg: da.adjustedTimeAvg,
+          asert: da.asert ? asertProgress(da.asert) : null,
         };
         return data;
       })
@@ -249,4 +264,21 @@ function getNextBlockSubsidy(height: number): number {
   // Subsidy is cut in half every 210,000 blocks which will occur approximately every 4 years.
   subsidy >>= BigInt(halvings);
   return Number(subsidy);
+}
+
+function changeColor(change: number): string {
+  return change > 0 ? 'var(--green)' : change < 0 ? 'var(--red)' : 'var(--transparent-fg)';
+}
+
+// The bar grows from its centre (on schedule): right when the chain runs
+// ahead of 10-minute spacing, left when behind.
+export function asertProgress(asert: AsertState): AsertProgress {
+  const half = Math.min(Math.abs(asert.blocksAhead) / DRIFT_SCALE_BLOCKS, 1) * 50;
+  return {
+    ...asert,
+    barLeft: `${asert.blocksAhead >= 0 ? 50 : 50 - half}%`,
+    barWidth: `${half}%`,
+    colorNext: changeColor(asert.nextChange),
+    colorSince: changeColor(asert.sinceActivation),
+  };
 }

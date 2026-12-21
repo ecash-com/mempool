@@ -1,8 +1,13 @@
 import {
+  asertDifficultyAdjustment,
+  bitsToDifficulty,
+  calcAsertBits,
+  calcAsertState,
   calcBitsDifference,
   calcDifficultyAdjustment,
   DifficultyAdjustment,
   epochLength,
+  targetToBits,
 } from '../../api/difficulty-adjustment';
 
 describe('Mempool Difficulty Adjustment', () => {
@@ -163,6 +168,70 @@ describe('Mempool Difficulty Adjustment', () => {
     expect(result.nextRetargetHeight).toEqual(983808);
     expect(result.progressPercent).toEqual(blocksInEpoch / 2016 * 100);
     expect(result.difficultyChange).toEqual((600 / ((now - DATime) / (blocksInEpoch + 1)) - 1) * 100);
+  });
+
+  // ECX mainnet: ASERT from 987840, anchored on 987839 (bits 0x181c90fe),
+  // whose parent 987838 has timestamp 1797845353.
+  const ecxAnchor = {
+    activationHeight: 987840,
+    anchorBits: 0x181c90fe,
+    anchorTime: 1797845976,
+    anchorParentTime: 1797845353,
+  };
+
+  test('should reproduce the node\'s ASERT bits for real ECX mainnet blocks', () => {
+    // [previous block height, its timestamp, bits of the block after it]
+    const vectors: [number, number, number][] = [
+      [987839, 1797845976, 0x181c91a9], // first ASERT block
+      [987840, 1797846009, 0x181c8125],
+      [987866, 1797862912, 0x181ca74f],
+      [987880, 1797867119, 0x181c2d3b], // bits repeat across 987880 -> 987881
+      [987901, 1797876687, 0x181bd631],
+      [987904, 1797876555, 0x181b9f3c], // timestamp below its parent's
+      [987905, 1797877032, 0x181b9bc7], // the node's getmininginfo.next.bits
+    ];
+    for (const [height, timestamp, nextBits] of vectors) {
+      const bits = calcAsertBits(ecxAnchor.anchorBits, timestamp - ecxAnchor.anchorParentTime, height - 987839);
+      expect(bits.toString(16)).toEqual(nextBits.toString(16));
+    }
+  });
+
+  test('should clamp ASERT to the proof-of-work limit and to 1', () => {
+    expect(targetToBits((1n << 224n) - 1n)).toEqual(0x1d00ffff);
+    const day = 24 * 60 * 60;
+    expect(calcAsertBits(0x181c90fe, 600 + 256 * 2 * day, 0)).toEqual(0x1d00ffff);
+    expect(calcAsertBits(0x181c90fe, 600 - 256 * 2 * day, 0)).toEqual(0x01010000);
+    // Two days late halves the difficulty: the target doubles
+    expect(calcAsertBits(0x1c00ffff, 600 + 2 * day, 0)).toEqual(0x1c01fffe);
+  });
+
+  test('should compute difficulty from bits as the node does', () => {
+    expect(bitsToDifficulty(0x1d00ffff)).toEqual(1);
+    expect(bitsToDifficulty(0x181b9f3c)).toEqual(39805027922.49196);
+    expect(bitsToDifficulty(0x181b9bc7)).toEqual(39824497583.00085);
+  });
+
+  test('should describe the next block under ASERT', () => {
+    const tip = { height: 987905, timestamp: 1797877032, bits: 0x181b9f3c };
+    const asert = calcAsertState(ecxAnchor, tip, 'mainnet');
+    expect(asert.activationHeight).toEqual(987840);
+    expect(asert.anchorHeight).toEqual(987839);
+    expect(asert.scheduleOffset).toEqual(8521); // 67 blocks * 600 s - 31679 s
+    expect(asert.blocksAhead).toBeCloseTo(14.2017, 4);
+    expect(asert.nextBits).toEqual(0x181b9bc7);
+    expect(asert.nextDifficulty).toEqual(39824497583.00085);
+    expect(asert.nextChange).toBeCloseTo(0.04891, 5);
+    expect(asert.sinceActivation).toBeCloseTo(3.4695, 4);
+    expect(asert.timeAvg).toEqual(470545); // (1797877032 - 1797845976) / 66 blocks
+
+    const da = asertDifficultyAdjustment(asert, tip, 0x181ba1f9, 1797877400);
+    expect(da.asert).toBe(asert);
+    expect(da.difficultyChange).toEqual(asert.nextChange);
+    expect(da.remainingBlocks).toEqual(1);
+    expect(da.nextRetargetHeight).toEqual(987906);
+    expect(da.previousTime).toEqual(tip.timestamp);
+    expect(da.previousRetarget).toBeCloseTo((bitsToDifficulty(0x181b9f3c) / bitsToDifficulty(0x181ba1f9) - 1) * 100, 10);
+    expect(da.estimatedRetargetDate).toEqual(1797877400 * 1000 + 470545);
   });
 
   test('should calculate Difficulty change from bits fields of two blocks', () => {
